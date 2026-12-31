@@ -5,7 +5,6 @@ from pypdf import PdfReader
 from sentence_transformers import SentenceTransformer
 from sklearn.metrics.pairwise import cosine_similarity
 
-# PAGE SETTINGS
 st.set_page_config(
     page_title="AI Document Assistant",
     page_icon="📚",
@@ -15,24 +14,25 @@ st.set_page_config(
 st.title("📚 AI Document Question-Answering Assistant")
 st.write("Upload a PDF and ask questions based on its content.")
 
-# LOAD AI MODEL
+
+# LOAD MODEL
 @st.cache_resource
 def load_model():
     return SentenceTransformer("all-MiniLM-L6-v2")
 
 
-# EXTRACT PDF TEXT
+# EXTRACT PDF
 def extract_pdf(file):
     reader = PdfReader(file)
     pages = []
 
     for number, page in enumerate(reader.pages, start=1):
-        text = page.extract_text() or ""
+        content = page.extract_text() or ""
 
-        if text.strip():
+        if content.strip():
             pages.append({
                 "page": number,
-                "text": text
+                "text": content
             })
 
     return pages
@@ -45,13 +45,184 @@ def clean_text(text):
     return text.strip()
 
 
-# SPLIT TEXT INTO SMALLER CHUNKS
+# MAIN TOPIC HEADINGS
+HEADINGS = [
+    "Characteristics of software",
+    "Evolution of Software Engineering",
+    "Necessity of Software Evolution",
+    "Software development projects",
+    "Exploratory style of software developments",
+    "Emergence of software engineering",
+    "Notable changes in software development practices",
+    "Computer system engineering",
+    "Software Life Cycle Models",
+    "Waterfall model",
+    "Rapid application development",
+    "Applicability of RAD Model",
+    "Agile development model",
+    "Extreme Programming",
+    "Scrum",
+    "Spiral model",
+    "Changing Nature of Software"
+]
+
+
+# TOPIC ALIASES
+ALIASES = {
+    "Characteristics of software": [
+        "characteristics of software",
+        "software characteristics"
+    ],
+    "Evolution of Software Engineering": [
+        "evolution of software engineering",
+        "evolution of software"
+    ],
+    "Necessity of Software Evolution": [
+        "necessity of software evolution",
+        "why software evolution is necessary"
+    ],
+    "Software development projects": [
+        "software development projects",
+        "software development project"
+    ],
+    "Exploratory style of software developments": [
+        "exploratory style",
+        "exploratory style of software development"
+    ],
+    "Emergence of software engineering": [
+        "emergence of software engineering"
+    ],
+    "Notable changes in software development practices": [
+        "notable changes",
+        "changes in software development practices"
+    ],
+    "Computer system engineering": [
+        "computer system engineering"
+    ],
+    "Software Life Cycle Models": [
+        "software life cycle models",
+        "life cycle models"
+    ],
+    "Waterfall model": [
+        "waterfall model",
+        "waterfall"
+    ],
+    "Rapid application development": [
+        "rapid application development",
+        "rad model"
+    ],
+    "Applicability of RAD Model": [
+        "applicability of rad model",
+        "applicability of rad"
+    ],
+    "Agile development model": [
+        "agile development model",
+        "agile model"
+    ],
+    "Extreme Programming": [
+        "extreme programming",
+        "xp model"
+    ],
+    "Scrum": [
+        "scrum"
+    ],
+    "Spiral model": [
+        "spiral model"
+    ],
+    "Changing Nature of Software": [
+        "changing nature of software"
+    ]
+}
+
+
+# COMBINE ALL PDF PAGES
+def combine_pages(pages):
+    combined = ""
+    page_ranges = []
+
+    for page in pages:
+        start = len(combined)
+        combined += page["text"] + "\n\n"
+        end = len(combined)
+
+        page_ranges.append({
+            "page": page["page"],
+            "start": start,
+            "end": end
+        })
+
+    return combined, page_ranges
+
+
+# FIND COMPLETE TOPIC
+def find_topic(question, pages):
+
+    question_lower = question.lower()
+    selected_heading = None
+
+    for heading, variations in ALIASES.items():
+        if any(v in question_lower for v in variations):
+            selected_heading = heading
+            break
+
+    if not selected_heading:
+        return None
+
+    combined, page_ranges = combine_pages(pages)
+
+    heading_pattern = re.compile(
+        r"(?im)^[ \t]*"
+        + re.escape(selected_heading)
+        + r"[ \t]*:?[ \t]*$"
+    )
+
+    match = heading_pattern.search(combined)
+
+    if not match:
+        return None
+
+    start = match.start()
+    next_start = len(combined)
+
+    for heading in HEADINGS:
+        if heading == selected_heading:
+            continue
+
+        pattern = re.compile(
+            r"(?im)^[ \t]*"
+            + re.escape(heading)
+            + r"[ \t]*:?[ \t]*$"
+        )
+
+        for next_match in pattern.finditer(combined, match.end()):
+            if next_match.start() < next_start:
+                next_start = next_match.start()
+                break
+
+    answer_text = combined[start:next_start].strip()
+
+    source_pages = []
+
+    for item in page_ranges:
+        if item["start"] < next_start and item["end"] > start:
+            source_pages.append(item["page"])
+
+    if not answer_text:
+        return None
+
+    return {
+        "text": answer_text,
+        "pages": source_pages
+    }
+
+
+# CREATE SEMANTIC CHUNKS
 def create_chunks(pages, chunk_size=900, overlap=150):
+
     chunks = []
 
     for page in pages:
         text = clean_text(page["text"])
-
         start = 0
 
         while start < len(text):
@@ -79,8 +250,11 @@ def create_chunks(pages, chunk_size=900, overlap=150):
     return chunks
 
 
-# SEARCH RELEVANT CONTENT
-def retrieve_context(question, chunks):
+# SEMANTIC SEARCH FALLBACK
+def semantic_search(question, chunks):
+
+    if not chunks:
+        return None
 
     model = load_model()
 
@@ -115,36 +289,31 @@ def retrieve_context(question, chunks):
         reverse=True
     )
 
-    if not ranked or ranked[0]["score"] < 0.25:
-        return []
-
-    # Select relevant passages
-    selected = [
-        item for item in ranked
-        if item["score"] >= max(0.25, ranked[0]["score"] * 0.75)
-    ][:5]
-
-    return selected
-
-
-# DISPLAY ANSWER
-def generate_answer(results):
-
-    if not results:
+    if not ranked or ranked[0]["score"] < 0.30:
         return None
 
-    answer = "\n\n".join(
-        result["text"] for result in results
-    )
+    best_score = ranked[0]["score"]
 
-    pages = sorted(set(
-        result["page"] for result in results
-    ))
+    selected = [
+        item for item in ranked
+        if item["score"] >= best_score * 0.85
+    ][:3]
 
     return {
-        "text": answer,
-        "pages": pages
+        "text": "\n\n".join(item["text"] for item in selected),
+        "pages": sorted(set(item["page"] for item in selected))
     }
+
+
+# RETRIEVE ANSWER
+def retrieve_answer(question, pages, chunks):
+
+    topic_answer = find_topic(question, pages)
+
+    if topic_answer:
+        return topic_answer
+
+    return semantic_search(question, chunks)
 
 
 # MAIN APPLICATION
@@ -164,8 +333,7 @@ if uploaded_file:
     chunks = create_chunks(pages)
 
     st.success(
-        f"PDF uploaded successfully! "
-        f"{len(pages)} pages extracted."
+        f"PDF uploaded successfully! {len(pages)} pages extracted."
     )
 
     with st.expander("📄 View Extracted PDF Information"):
@@ -178,21 +346,33 @@ if uploaded_file:
 
     st.subheader("💬 Ask Your Document")
 
-    question = st.text_input(
-        "Enter your question:",
-        placeholder="Explain the characteristics of software"
-    )
+    # PRESS ENTER TO SUBMIT
+    with st.form(key="question_form"):
 
-    if st.button("Find Answer", type="primary"):
+        question = st.text_input(
+            "Enter your question:",
+            placeholder="Explain the evolution of software engineering"
+        )
+
+        submitted = st.form_submit_button(
+            "Find Answer",
+            type="primary"
+        )
+
+    if submitted:
 
         if not question.strip():
             st.warning("Please enter a question.")
 
         else:
+
             with st.spinner("Searching your document..."):
 
-                results = retrieve_context(question, chunks)
-                answer = generate_answer(results)
+                answer = retrieve_answer(
+                    question,
+                    pages,
+                    chunks
+                )
 
             st.subheader("🤖 Retrieved Answer")
 
