@@ -1,22 +1,18 @@
-
 # 📚 AI Document Question-Answering Assistant
 
-An AI-powered application that allows users to upload PDF documents and ask questions based on their content.
+An AI-powered application that allows users to upload PDF documents and ask questions based on their content. The application retrieves relevant information from the uploaded document and displays answers along with their source page numbers.
 
-## 🚀 Project Overview
+## 🚀 Features
 
-The AI Document Question-Answering Assistant extracts text from uploaded PDF files and retrieves relevant information based on the user's questions.
-
-It helps users find information from lengthy documents quickly and easily.
-
-## ✨ Features
-
-- Upload PDF documents.
-- Extract text from PDF files.
-- Ask questions about uploaded documents.
-- Retrieve relevant passages using semantic similarity.
-- Display source page numbers.
-- Simple and interactive Streamlit interface.
+- **PDF Upload:** Upload PDF documents easily.
+- **Text Extraction:** Extract text from PDF pages.
+- **Text Cleaning:** Clean extracted text for better processing.
+- **Topic-Based Retrieval:** Identify answers using predefined topic headings and aliases.
+- **Semantic Search:** Find relevant information using AI embeddings.
+- **Question Answering:** Ask questions about the uploaded PDF.
+- **Source References:** Display the page numbers from which information is retrieved.
+- **Enter-to-Submit:** Press Enter to submit questions.
+- **Extracted Text Preview:** View the extracted PDF content.
 
 ## 🛠️ Technologies Used
 
@@ -25,44 +21,49 @@ It helps users find information from lengthy documents quickly and easily.
 - PyPDF
 - Sentence Transformers
 - Scikit-learn
-- Transformers
+- Regular Expressions (re)
 
 ## ⚙️ How It Works
 
-1. Upload a PDF document.
-2. Extract text from the document.
-3. Divide the extracted text into smaller chunks.
-4. Convert text into embeddings using Sentence Transformers.
-5. Compare the question with document content using cosine similarity.
-6. Display relevant passages and their page numbers.
+1. The user uploads a PDF document.
+2. PyPDF extracts text from the PDF pages.
+3. The extracted text is cleaned and divided into smaller chunks.
+4. The application first checks for matching predefined topics.
+5. If no topic matches, semantic search identifies relevant text passages.
+6. The retrieved information is displayed as the answer.
+7. The corresponding source page numbers are displayed.
 
-## 💻 Installation and Setup
+## 📦 Installation
 
-### 1. Clone the repository
+Clone the repository:
 
 ```bash
 git clone https://github.com/Kasusravani-code/AI-Document-QA-Assistant.git
 ```
 
-### 2. Open the project folder
+Navigate to the project folder:
 
 ```bash
 cd AI-Document-QA-Assistant
 ```
 
-### 3. Install dependencies
+Install the required libraries:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### 4. Run the application
+## ▶️ Run the Application
+
+Start the Streamlit application:
 
 ```bash
 python -m streamlit run app.py
 ```
 
-## 📂 Project Structure
+Open the local URL displayed in the terminal to use the application.
+
+## 📁 Project Structure
 
 ```text
 AI-Document-QA-Assistant/
@@ -74,10 +75,20 @@ AI-Document-QA-Assistant/
 
 ## 🎯 Project Objective
 
-To build a document-based question-answering application that makes information retrieval from PDF documents easier and faster.
+The main objective of this project is to make information retrieval from PDF documents easier and faster using Python and AI-based semantic search techniques.
+
+It helps users find relevant information without manually searching through every page of a document.
 
 ## 👩‍💻 Developed By
 
-Sravani
+**Sravani Kasu**
 
-AI/ML Engineering Student
+B.Tech – Artificial Intelligence and Machine Learning
+
+## 🔮 Future Improvements
+
+- Extract and display images and diagrams from PDFs.
+- Improve PDF text extraction accuracy.
+- Support multiple PDF documents.
+- Generate more natural answers using Large Language Models (LLMs).
+- Add a chat history feature.
