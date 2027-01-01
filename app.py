@@ -15,18 +15,20 @@ st.title("📚 AI Document Question-Answering Assistant")
 st.write("Upload a PDF and ask questions based on its content.")
 
 
-# LOAD MODEL
+# LOAD AI MODEL
 @st.cache_resource
 def load_model():
     return SentenceTransformer("all-MiniLM-L6-v2")
 
 
-# EXTRACT PDF
+# EXTRACT PDF TEXT
 def extract_pdf(file):
+
     reader = PdfReader(file)
     pages = []
 
     for number, page in enumerate(reader.pages, start=1):
+
         content = page.extract_text() or ""
 
         if content.strip():
@@ -40,217 +42,112 @@ def extract_pdf(file):
 
 # CLEAN TEXT
 def clean_text(text):
+
     text = re.sub(r"[ \t]+", " ", text)
     text = re.sub(r"\n+", "\n", text)
+
     return text.strip()
 
 
-# MAIN TOPIC HEADINGS
-HEADINGS = [
-    "Characteristics of software",
-    "Evolution of Software Engineering",
-    "Necessity of Software Evolution",
-    "Software development projects",
-    "Exploratory style of software developments",
-    "Emergence of software engineering",
-    "Notable changes in software development practices",
-    "Computer system engineering",
-    "Software Life Cycle Models",
-    "Waterfall model",
-    "Rapid application development",
-    "Applicability of RAD Model",
-    "Agile development model",
-    "Extreme Programming",
-    "Scrum",
-    "Spiral model",
-    "Changing Nature of Software"
-]
-
-
-# TOPIC ALIASES
-ALIASES = {
-    "Characteristics of software": [
-        "characteristics of software",
-        "software characteristics"
-    ],
-    "Evolution of Software Engineering": [
-        "evolution of software engineering",
-        "evolution of software"
-    ],
-    "Necessity of Software Evolution": [
-        "necessity of software evolution",
-        "why software evolution is necessary"
-    ],
-    "Software development projects": [
-        "software development projects",
-        "software development project"
-    ],
-    "Exploratory style of software developments": [
-        "exploratory style",
-        "exploratory style of software development"
-    ],
-    "Emergence of software engineering": [
-        "emergence of software engineering"
-    ],
-    "Notable changes in software development practices": [
-        "notable changes",
-        "changes in software development practices"
-    ],
-    "Computer system engineering": [
-        "computer system engineering"
-    ],
-    "Software Life Cycle Models": [
-        "software life cycle models",
-        "life cycle models"
-    ],
-    "Waterfall model": [
-        "waterfall model",
-        "waterfall"
-    ],
-    "Rapid application development": [
-        "rapid application development",
-        "rad model"
-    ],
-    "Applicability of RAD Model": [
-        "applicability of rad model",
-        "applicability of rad"
-    ],
-    "Agile development model": [
-        "agile development model",
-        "agile model"
-    ],
-    "Extreme Programming": [
-        "extreme programming",
-        "xp model"
-    ],
-    "Scrum": [
-        "scrum"
-    ],
-    "Spiral model": [
-        "spiral model"
-    ],
-    "Changing Nature of Software": [
-        "changing nature of software"
-    ]
-}
-
-
-# COMBINE ALL PDF PAGES
-def combine_pages(pages):
-    combined = ""
-    page_ranges = []
-
-    for page in pages:
-        start = len(combined)
-        combined += page["text"] + "\n\n"
-        end = len(combined)
-
-        page_ranges.append({
-            "page": page["page"],
-            "start": start,
-            "end": end
-        })
-
-    return combined, page_ranges
-
-
-# FIND COMPLETE TOPIC
-def find_topic(question, pages):
-
-    question_lower = question.lower()
-    selected_heading = None
-
-    for heading, variations in ALIASES.items():
-        if any(v in question_lower for v in variations):
-            selected_heading = heading
-            break
-
-    if not selected_heading:
-        return None
-
-    combined, page_ranges = combine_pages(pages)
-
-    heading_pattern = re.compile(
-        r"(?im)^[ \t]*"
-        + re.escape(selected_heading)
-        + r"[ \t]*:?[ \t]*$"
-    )
-
-    match = heading_pattern.search(combined)
-
-    if not match:
-        return None
-
-    start = match.start()
-    next_start = len(combined)
-
-    for heading in HEADINGS:
-        if heading == selected_heading:
-            continue
-
-        pattern = re.compile(
-            r"(?im)^[ \t]*"
-            + re.escape(heading)
-            + r"[ \t]*:?[ \t]*$"
-        )
-
-        for next_match in pattern.finditer(combined, match.end()):
-            if next_match.start() < next_start:
-                next_start = next_match.start()
-                break
-
-    answer_text = combined[start:next_start].strip()
-
-    source_pages = []
-
-    for item in page_ranges:
-        if item["start"] < next_start and item["end"] > start:
-            source_pages.append(item["page"])
-
-    if not answer_text:
-        return None
-
-    return {
-        "text": answer_text,
-        "pages": source_pages
-    }
-
-
-# CREATE SEMANTIC CHUNKS
-def create_chunks(pages, chunk_size=900, overlap=150):
+# CREATE CHUNKS
+def create_chunks(pages, chunk_size=1000, overlap=150):
 
     chunks = []
 
     for page in pages:
+
         text = clean_text(page["text"])
-        start = 0
 
-        while start < len(text):
-            end = min(start + chunk_size, len(text))
+        paragraphs = re.split(r"\n+", text)
 
-            if end < len(text):
-                split_point = text.rfind(" ", start, end)
+        current_chunk = ""
 
-                if split_point > start:
-                    end = split_point
+        for paragraph in paragraphs:
 
-            content = text[start:end].strip()
+            paragraph = paragraph.strip()
 
-            if content:
-                chunks.append({
-                    "text": content,
-                    "page": page["page"]
-                })
+            if not paragraph:
+                continue
 
-            if end >= len(text):
-                break
+            if len(current_chunk) + len(paragraph) <= chunk_size:
 
-            start = max(end - overlap, start + 1)
+                current_chunk += paragraph + "\n"
+
+            else:
+
+                if current_chunk.strip():
+
+                    chunks.append({
+                        "text": current_chunk.strip(),
+                        "page": page["page"]
+                    })
+
+                previous = current_chunk[-overlap:] if current_chunk else ""
+
+                current_chunk = previous + "\n" + paragraph + "\n"
+
+                # Split unusually long paragraphs
+                while len(current_chunk) > chunk_size:
+
+                    part = current_chunk[:chunk_size]
+
+                    chunks.append({
+                        "text": part.strip(),
+                        "page": page["page"]
+                    })
+
+                    current_chunk = current_chunk[
+                        chunk_size - overlap:
+                    ]
+
+        if current_chunk.strip():
+
+            chunks.append({
+                "text": current_chunk.strip(),
+                "page": page["page"]
+            })
 
     return chunks
 
 
-# SEMANTIC SEARCH FALLBACK
+# CACHE DOCUMENT EMBEDDINGS
+@st.cache_data(show_spinner=False)
+def create_embeddings(texts):
+
+    model = load_model()
+
+    embeddings = model.encode(
+        texts,
+        normalize_embeddings=True
+    )
+
+    return embeddings.tolist()
+
+
+# REMOVE COMMON WORDS FOR KEYWORD MATCHING
+STOP_WORDS = {
+    "the", "is", "are", "was", "were", "what", "why",
+    "how", "when", "where", "who", "which", "explain",
+    "describe", "define", "discuss", "give", "write",
+    "about", "with", "from", "that", "this", "these",
+    "those", "and", "or", "of", "in", "on", "to",
+    "for", "a", "an", "it", "its", "can", "could",
+    "would", "should", "do", "does", "did", "by",
+    "be", "as", "at", "into", "their", "there"
+}
+
+
+def get_keywords(text):
+
+    words = re.findall(r"\b[a-zA-Z0-9]+\b", text.lower())
+
+    return set(
+        word for word in words
+        if word not in STOP_WORDS and len(word) > 1
+    )
+
+
+# HYBRID SEARCH
 def semantic_search(question, chunks):
 
     if not chunks:
@@ -260,28 +157,52 @@ def semantic_search(question, chunks):
 
     texts = [chunk["text"] for chunk in chunks]
 
-    embeddings = model.encode(
-        texts,
-        normalize_embeddings=True
-    )
+    embeddings = create_embeddings(texts)
 
     question_embedding = model.encode(
         [question],
         normalize_embeddings=True
     )
 
-    scores = cosine_similarity(
+    semantic_scores = cosine_similarity(
         question_embedding,
         embeddings
     )[0]
 
+    question_keywords = get_keywords(question)
+
     ranked = []
 
     for index, chunk in enumerate(chunks):
+
+        chunk_keywords = get_keywords(chunk["text"])
+
+        if question_keywords:
+
+            matched = question_keywords.intersection(
+                chunk_keywords
+            )
+
+            keyword_score = (
+                len(matched) / len(question_keywords)
+            )
+
+        else:
+            keyword_score = 0
+
+        semantic_score = float(semantic_scores[index])
+
+        # Combine semantic and keyword relevance
+        final_score = (
+            0.65 * semantic_score
+            + 0.35 * keyword_score
+        )
+
         ranked.append({
             "text": chunk["text"],
             "page": chunk["page"],
-            "score": float(scores[index])
+            "score": final_score,
+            "semantic_score": semantic_score
         })
 
     ranked.sort(
@@ -289,29 +210,79 @@ def semantic_search(question, chunks):
         reverse=True
     )
 
-    if not ranked or ranked[0]["score"] < 0.30:
+    if not ranked:
         return None
 
     best_score = ranked[0]["score"]
 
-    selected = [
-        item for item in ranked
-        if item["score"] >= best_score * 0.85
-    ][:3]
+    # Reject unrelated results
+    if best_score < 0.25:
+        return None
+
+    selected = []
+    seen_texts = set()
+
+    for item in ranked:
+
+        if len(selected) >= 4:
+            break
+
+        if item["score"] < max(0.25, best_score * 0.75):
+            continue
+
+        normalized = re.sub(
+            r"\s+",
+            " ",
+            item["text"].lower()
+        ).strip()
+
+        if normalized in seen_texts:
+            continue
+
+        # Avoid highly overlapping duplicate passages
+        duplicate = False
+
+        for previous in selected:
+
+            old_words = set(
+                previous["text"].lower().split()
+            )
+
+            new_words = set(
+                item["text"].lower().split()
+            )
+
+            if old_words and new_words:
+
+                overlap = len(old_words & new_words) / len(
+                    old_words | new_words
+                )
+
+                if overlap > 0.65:
+                    duplicate = True
+                    break
+
+        if duplicate:
+            continue
+
+        seen_texts.add(normalized)
+        selected.append(item)
+
+    if not selected:
+        return None
 
     return {
-        "text": "\n\n".join(item["text"] for item in selected),
-        "pages": sorted(set(item["page"] for item in selected))
+        "text": "\n\n".join(
+            item["text"] for item in selected
+        ),
+        "pages": sorted(
+            set(item["page"] for item in selected)
+        )
     }
 
 
 # RETRIEVE ANSWER
-def retrieve_answer(question, pages, chunks):
-
-    topic_answer = find_topic(question, pages)
-
-    if topic_answer:
-        return topic_answer
+def retrieve_answer(question, chunks):
 
     return semantic_search(question, chunks)
 
@@ -327,6 +298,7 @@ if uploaded_file:
     pages = extract_pdf(uploaded_file)
 
     if not pages:
+
         st.error("No readable text found in this PDF.")
         st.stop()
 
@@ -339,6 +311,7 @@ if uploaded_file:
     with st.expander("📄 View Extracted PDF Information"):
 
         for page in pages:
+
             st.markdown(f"**Page {page['page']}**")
             st.write(page["text"])
 
@@ -346,12 +319,10 @@ if uploaded_file:
 
     st.subheader("💬 Ask Your Document")
 
-    # PRESS ENTER TO SUBMIT
     with st.form(key="question_form"):
 
         question = st.text_input(
-            "Enter your question:",
-            placeholder="Explain the evolution of software engineering"
+            "Enter your question:"
         )
 
         submitted = st.form_submit_button(
@@ -362,6 +333,7 @@ if uploaded_file:
     if submitted:
 
         if not question.strip():
+
             st.warning("Please enter a question.")
 
         else:
@@ -370,7 +342,6 @@ if uploaded_file:
 
                 answer = retrieve_answer(
                     question,
-                    pages,
                     chunks
                 )
 
@@ -383,12 +354,17 @@ if uploaded_file:
                 st.subheader("📚 Retrieved Sources")
 
                 for page_number in answer["pages"]:
+
                     st.write(f"📄 Page {page_number}")
 
             else:
+
                 st.warning(
-                    "The answer was not found in the uploaded document."
+                    "Relevant information was not found "
+                    "in the uploaded document. Try rephrasing "
+                    "your question."
                 )
 
 else:
+
     st.info("Please upload a PDF to get started.")
